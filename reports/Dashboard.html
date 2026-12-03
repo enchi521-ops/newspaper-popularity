@@ -1,0 +1,553 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Newspaper Popularity Dashboard</title>
+<style>
+  :root {
+    color-scheme: light;
+    --page: #f9f9f7;
+    --surface: #fcfcfb;
+    --ink: #0b0b0b;
+    --ink-2: #52514e;
+    --muted: #898781;
+    --grid: #e1e0d9;
+    --axis: #c3c2b7;
+    --ring: rgba(11, 11, 11, 0.10);
+    --band: rgba(11, 11, 11, 0.06);
+    --s1: #2a78d6;            /* series 1 (blue) */
+    --s2: #eb6834;            /* series 2 (orange) */
+    --s3: #1baf7a;            /* series 3 (aqua) */
+    --weak: #d6d5cf;          /* not-significant bars */
+    --gap: 16px;
+    --radius: 10px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      color-scheme: dark;
+      --page: #0d0d0d;
+      --surface: #1a1a19;
+      --ink: #f0efec;
+      --ink-2: #c3c2b7;
+      --muted: #898781;
+      --grid: #2c2c2a;
+      --axis: #383835;
+      --ring: rgba(255, 255, 255, 0.10);
+      --band: rgba(255, 255, 255, 0.07);
+      --s1: #3987e5;
+      --s2: #d95926;
+      --s3: #199e70;
+      --weak: #4a4a46;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--page); color: var(--ink);
+         font-family: "Times New Roman", Times, "Liberation Serif", serif; font-size: 16px; line-height: 1.5; }
+  button, select { font-family: inherit; }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 24px 16px 48px; display: grid; gap: var(--gap); }
+  header h1 { margin: 0 0 4px; font-size: 30px; font-weight: 700; }
+  .sub { margin: 0; color: var(--ink-2); font-size: 15px; max-width: 80ch; }
+  .take { margin: 12px 0 0; font-size: 18px; max-width: 80ch; }
+  .card { background: var(--surface); border: 1px solid var(--ring); border-radius: var(--radius); padding: 20px; min-width: 0; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: var(--gap); }
+  .tile .label { font-size: 15px; color: var(--ink-2); }
+  .tile .big { font-size: 38px; font-weight: 700; line-height: 1.2; margin: 4px 0; }
+  .tile .note { font-size: 14px; color: var(--muted); }
+  h2 { margin: 0 0 4px; font-size: 21px; font-weight: 700; }
+  h3 { margin: 0 0 4px; font-size: 17px; font-weight: 700; }
+  .cap { margin: 0 0 12px; font-size: 15px; color: var(--ink-2); max-width: 85ch; }
+  .note { margin: 10px 0 0; font-size: 15px; color: var(--ink-2); max-width: 85ch; }
+  .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: var(--gap); }
+  .chart { position: relative; width: 100%; }
+  .chart svg { display: block; width: 100%; overflow: visible; }
+  .chart text { font-size: 13.5px; fill: var(--ink-2); font-variant-numeric: tabular-nums; }
+  .chart .strong { fill: var(--ink); }
+  .chart .muted { fill: var(--muted); }
+  .tip { position: absolute; z-index: 5; pointer-events: none; background: var(--surface); color: var(--ink);
+         border: 1px solid var(--ring); box-shadow: 0 4px 16px rgba(0,0,0,0.12); border-radius: 8px;
+         padding: 8px 10px; font-size: 14px; white-space: nowrap; display: none; }
+  .tip .t { font-weight: 600; margin-bottom: 2px; }
+  .tip .row { display: flex; gap: 8px; justify-content: space-between; }
+  .tip .row b { font-variant-numeric: tabular-nums; }
+  .legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 15px; color: var(--ink-2); margin: 0 0 8px; }
+  .sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
+  .seg { display: inline-flex; border: 1px solid var(--ring); border-radius: 8px; overflow: hidden; margin: 0 0 10px; }
+  .seg button { border: 0; background: transparent; color: var(--ink-2); padding: 5px 12px; font: inherit; font-size: 15px; cursor: pointer; }
+  .seg button[aria-pressed="true"] { background: var(--ink); color: var(--surface); }
+  .tbl-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 15px; }
+  #t-recs, #t-ev { min-width: 640px; }      /* scroll sideways on phones instead of squeezing the text */
+  th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--grid); vertical-align: top; }
+  th { color: var(--ink-2); font-weight: 600; white-space: nowrap; }
+  th.sort { cursor: pointer; user-select: none; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .pill { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 13px; border: 1px solid var(--ink-2); }
+  .pill.High { background: var(--ink); color: var(--surface); border-color: var(--ink); }
+  .pill.Low { color: var(--muted); border-color: var(--muted); }
+  select { font: inherit; font-size: 15px; padding: 4px 8px; border-radius: 6px; border: 1px solid var(--ring);
+           background: var(--surface); color: var(--ink); }
+  details summary { cursor: pointer; font-size: 15px; color: var(--ink-2); margin-top: 10px; }
+  dl { margin: 0; display: grid; gap: 6px; font-size: 16px; }
+  dt { font-weight: 600; } dd { margin: 0 0 6px; color: var(--ink-2); }
+  footer { font-size: 14px; color: var(--muted); }
+  @media print { body { background: #fff; } .card { break-inside: avoid; } .seg, details summary { display: none; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header class="card">
+    <h1>Newspaper Popularity Dashboard</h1>
+    <p class="sub" id="meta-line"></p>
+    <p class="take" id="takeaway"></p>
+  </header>
+
+  <section class="tiles" aria-label="Headline numbers">
+    <div class="card tile"><div class="label">Views in the low-view windows</div><div class="big" id="k-low"></div><div class="note" id="k-low-n"></div></div>
+    <div class="card tile"><div class="label">Published within 14 days of a high-view article</div><div class="big" id="k-big"></div><div class="note" id="k-big-n"></div></div>
+    <div class="card tile"><div class="label">Culture articles vs Campus articles</div><div class="big" id="k-sec"></div><div class="note" id="k-sec-n"></div></div>
+    <div class="card tile"><div class="label">Print articles: uploaded last vs first</div><div class="big" id="k-up"></div><div class="note">Mean rank within the period (0.5 = middle).</div></div>
+  </section>
+
+  <section class="card">
+    <h2>Monthly views and the two low-view windows</h2>
+    <p class="cap">Raw data, by month of publication. Shaded months are the low-view windows; a number above a point counts that month's articles with 5,000+ views.</p>
+    <div class="seg" role="group" aria-label="Measure">
+      <button type="button" data-m="hit_median" aria-pressed="true">Median views</button>
+      <button type="button" data-m="hit_per_day_median" aria-pressed="false">Median views per day</button>
+    </div>
+    <div class="chart" id="c-monthly"></div>
+    <details><summary>Views by window and channel (table)</summary>
+      <div class="tbl-wrap"><table id="t-windows"></table></div>
+      <p class="note">Cleaned data. Online and print articles fell together. Articles of Low 2 had been online for less than four months, yet they collected fewer views per day than older articles, although recent articles usually collect more.</p>
+    </details>
+  </section>
+
+  <section class="grid2">
+    <div class="card">
+      <h2>What explains the fall</h2>
+      <p class="cap">Effect of the low-view windows on views as explanations are added one at a time (cumulative). An explanation that mattered would shorten the bar.</p>
+      <div class="chart" id="c-decomp"></div>
+      <p class="note" id="decomp-note"></p>
+    </div>
+    <div class="card">
+      <h2>What goes with more or fewer views</h2>
+      <p class="cap">Change in views for each factor in the final model, against Campus, the Academic programs topic, online, semester and the normal months; numeric factors per one-unit increase.</p>
+      <div class="legend"><span><span class="sw" style="background:var(--s1)"></span>p &lt; 0.05</span><span><span class="sw" style="background:var(--weak)"></span>p ≥ 0.05</span></div>
+      <div class="chart" id="c-effects"></div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>What the newspaper can control</h2>
+    <div class="grid2">
+      <div>
+        <h3>Section, inside the low-view windows</h3>
+        <p class="cap">Mean rank within the period (0.5 = middle). Culture, People and Opinion have only four or five articles each here, so the differences are indicative only (not significant).</p>
+        <div class="chart" id="c-section"></div>
+      </div>
+      <div>
+        <h3>Upload position within print issues</h3>
+        <p class="cap" id="upload-cap"></p>
+        <div class="chart" id="c-upload"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>How well views can be predicted</h2>
+    <p class="cap">Cross-validated R² (five folds, repeated five times). Base: time online and article information; Topic and Style: text variables from Stage 3.</p>
+    <div class="seg" role="group" aria-label="Target">
+      <button type="button" data-t="log_hit" aria-pressed="true">Log views</button>
+      <button type="button" data-t="hit_rank" aria-pressed="false">Rank within period</button>
+    </div>
+    <div class="legend" id="cv-legend"></div>
+    <div class="chart" id="c-cv"></div>
+    <p class="note" id="cv-note"></p>
+    <details><summary>Show as a table</summary><div class="tbl-wrap"><table id="t-cv"></table></div></details>
+  </section>
+
+  <section class="card">
+    <h2>Recommendations</h2>
+    <div class="tbl-wrap"><table id="t-recs"></table></div>
+    <p class="note">Basis: I1 timing, I2 section, I3 high-view articles, I4 topic, I5 format and style, I6 upload order.</p>
+  </section>
+
+  <section class="card">
+    <h2>Evidence behind the insights</h2>
+    <p class="cap">Every number comes from the saved outputs of the analysis notebooks. Click a column header to sort.</p>
+    <label style="font-size:15px;color:var(--ink-2)">Insight <select id="ev-filter"><option value="">All</option></select></label>
+    <div class="tbl-wrap" style="margin-top:8px"><table id="t-ev"></table></div>
+  </section>
+
+  <section class="card">
+    <h2>Definitions and caveats</h2>
+    <dl>
+      <dt>Views</dt><dd>The cumulative view count shown on each article page, collected once on 1 December 2026.</dd>
+      <dt>Rank within the period (hit_rank)</dt><dd>Places an article among the articles of the same academic period, from 0 to 1, so that articles online for a similar time are compared.</dd>
+      <dt>Low-view windows</dt><dd>November 2025 to March 2026 (Low 1) and August to September 2026 (Low 2), chosen from the monthly medians.</dd>
+      <dt>High-view articles</dt><dd>Articles with 5,000 or more views in the raw data. Stage 1 removed them as outliers, so they appear only in the monthly chart and the spillover estimate.</dd>
+      <dt>Change in views</dt><dd>From regressions of log views: (e<sup>b</sup> − 1) × 100.</dd>
+      <dt>Caveats</dt><dd>All results are associations, not causes. No visitor or referral data were available, so most of the fall in the low-view windows remains unexplained.</dd>
+    </dl>
+  </section>
+
+  <footer id="footer"></footer>
+</div>
+
+<script>
+const DATA = {"meta": {"n_raw": 251, "n_clean": 218, "first": "September 2024", "last": "September 2026", "crawled": "1 December 2026", "built": "2026-12-03", "s2_month_pct": 7.111735965577903, "h1_month_b": 0.004468106842841765, "h1_month_p": 0.5678774719095002}, "monthly": [{"month": "2024-09", "n": 1, "hit_median": 430.0, "hit_max": 430, "n_big": 0, "hit_per_day_median": 0.542244641, "days_since_median": 793.0, "window": "Normal"}, {"month": "2024-10", "n": 6, "hit_median": 628.5, "hit_max": 1904, "n_big": 0, "hit_per_day_median": 0.8160353805, "days_since_median": 770.0, "window": "Normal"}, {"month": "2024-11", "n": 8, "hit_median": 2288.0, "hit_max": 8842, "n_big": 2, "hit_per_day_median": 3.1028821755, "days_since_median": 735.5, "window": "Normal"}, {"month": "2024-12", "n": 19, "hit_median": 3504.0, "hit_max": 18895, "n_big": 8, "hit_per_day_median": 4.806584362, "days_since_median": 727.0, "window": "Normal"}, {"month": "2025-01", "n": 1, "hit_median": 3388.0, "hit_max": 3388, "n_big": 0, "hit_per_day_median": 4.960468521, "days_since_median": 683.0, "window": "Normal"}, {"month": "2025-02", "n": 4, "hit_median": 1345.0, "hit_max": 2653, "n_big": 0, "hit_per_day_median": 2.037441546, "days_since_median": 660.5, "window": "Normal"}, {"month": "2025-03", "n": 29, "hit_median": 1800.0, "hit_max": 9532, "n_big": 5, "hit_per_day_median": 2.848101266, "days_since_median": 629.0, "window": "Normal"}, {"month": "2025-04", "n": 8, "hit_median": 2075.0, "hit_max": 6733, "n_big": 2, "hit_per_day_median": 3.4710588215, "days_since_median": 600.5, "window": "Normal"}, {"month": "2025-05", "n": 7, "hit_median": 2004.0, "hit_max": 4203, "n_big": 0, "hit_per_day_median": 3.610810811, "days_since_median": 555.0, "window": "Normal"}, {"month": "2025-06", "n": 20, "hit_median": 3615.0, "hit_max": 9000, "n_big": 1, "hit_per_day_median": 6.596715328, "days_since_median": 548.0, "window": "Normal"}, {"month": "2025-07", "n": 6, "hit_median": 3048.0, "hit_max": 4198, "n_big": 0, "hit_per_day_median": 6.0228638915, "days_since_median": 498.5, "window": "Normal"}, {"month": "2025-08", "n": 19, "hit_median": 1659.0, "hit_max": 3523, "n_big": 0, "hit_per_day_median": 3.583153348, "days_since_median": 464.0, "window": "Normal"}, {"month": "2025-09", "n": 9, "hit_median": 1936.0, "hit_max": 73962, "n_big": 1, "hit_per_day_median": 4.533957845, "days_since_median": 432.0, "window": "Normal"}, {"month": "2025-10", "n": 6, "hit_median": 1319.5, "hit_max": 3873, "n_big": 0, "hit_per_day_median": 3.214345238, "days_since_median": 416.5, "window": "Normal"}, {"month": "2025-11", "n": 21, "hit_median": 464.0, "hit_max": 1427, "n_big": 0, "hit_per_day_median": 1.260869565, "days_since_median": 368.0, "window": "Low 1"}, {"month": "2025-12", "n": 10, "hit_median": 463.5, "hit_max": 2652, "n_big": 0, "hit_per_day_median": 1.2698630135, "days_since_median": 365.0, "window": "Low 1"}, {"month": "2026-01", "n": 6, "hit_median": 647.0, "hit_max": 1188, "n_big": 0, "hit_per_day_median": 1.98869133, "days_since_median": 320.0, "window": "Low 1"}, {"month": "2026-02", "n": 1, "hit_median": 1172.0, "hit_max": 1172, "n_big": 0, "hit_per_day_median": 3.880794702, "days_since_median": 302.0, "window": "Low 1"}, {"month": "2026-03", "n": 23, "hit_median": 449.0, "hit_max": 2316, "n_big": 0, "hit_per_day_median": 1.676, "days_since_median": 273.0, "window": "Low 1"}, {"month": "2026-04", "n": 1, "hit_median": 1457.0, "hit_max": 1457, "n_big": 0, "hit_per_day_median": 5.995884774, "days_since_median": 243.0, "window": "Normal"}, {"month": "2026-05", "n": 4, "hit_median": 2027.0, "hit_max": 45798, "n_big": 1, "hit_per_day_median": 10.0216262135, "days_since_median": 192.0, "window": "Normal"}, {"month": "2026-06", "n": 15, "hit_median": 1606.0, "hit_max": 3361, "n_big": 0, "hit_per_day_median": 8.775956284, "days_since_median": 183.0, "window": "Normal"}, {"month": "2026-07", "n": 1, "hit_median": 3035.0, "hit_max": 3035, "n_big": 0, "hit_per_day_median": 21.22377622, "days_since_median": 143.0, "window": "Normal"}, {"month": "2026-08", "n": 14, "hit_median": 454.5, "hit_max": 1695, "n_big": 0, "hit_per_day_median": 4.494949495, "days_since_median": 99.0, "window": "Low 2"}, {"month": "2026-09", "n": 12, "hit_median": 392.0, "hit_max": 1677, "n_big": 0, "hit_per_day_median": 5.000987654499999, "days_since_median": 80.5, "window": "Low 2"}], "windows": [{"window": "Low 1", "channel": "online", "n": 30, "hit_median": 571.5, "hit_per_day_median": 1.6757308705, "days_since_median": 364.0}, {"window": "Low 1", "channel": "print", "n": 29, "hit_median": 405.0, "hit_per_day_median": 1.131506849, "days_since_median": 365.0}, {"window": "Low 2", "channel": "online", "n": 11, "hit_median": 391.0, "hit_per_day_median": 4.68, "days_since_median": 82.0}, {"window": "Low 2", "channel": "print", "n": 12, "hit_median": 445.0, "hit_per_day_median": 4.494949495, "days_since_median": 99.0}, {"window": "Normal", "channel": "online", "n": 80, "hit_median": 1768.0, "hit_per_day_median": 3.3633054155, "days_since_median": 584.0}, {"window": "Normal", "channel": "print", "n": 56, "hit_median": 2048.0, "hit_per_day_median": 4.8309379695, "days_since_median": 547.5}], "decomp": [{"step": "Low window only", "low_coef": -1.326068916960935, "low_effect_%": -73.44810104053677, "low_p": 4.668351650164666e-39, "months_coef": NaN, "months_p": NaN, "R2": 0.5475099051138848, "adj_R2": 0.5454150435634861}, {"step": "H1 Exposure", "low_coef": -1.287009601971773, "low_effect_%": -72.39048156737007, "low_p": 6.980944282666447e-26, "months_coef": 0.004468106842841765, "months_p": 0.5678774719095002, "R2": 0.5481976012585742, "adj_R2": 0.5439947882470261}, {"step": "H2 Section & topic", "low_coef": -1.206458149880204, "low_effect_%": -70.0744677892017, "low_p": 2.48677819758635e-24, "months_coef": 0.01564652968307549, "months_p": 0.04737763246834252, "R2": 0.623509561942152, "adj_R2": 0.6034057035992573}, {"step": "H3 Article features", "low_coef": -1.202202234432739, "low_effect_%": -69.94683585167265, "low_p": 5.836783964565793e-23, "months_coef": 0.01745846648420281, "months_p": 0.02925290190069947, "R2": 0.6309241417101594, "adj_R2": 0.6035175185698247}, {"step": "H4 Posting", "low_coef": -1.251455761177087, "low_effect_%": -71.39119822610915, "low_p": 1.232106622463525e-21, "months_coef": 0.01254740209451522, "months_p": 0.1571831907559994, "R2": 0.6350863687845978, "adj_R2": 0.6040687101312886}, {"step": "H5 Academic term", "low_coef": -1.267557759170762, "low_effect_%": -71.8481681570792, "low_p": 1.782203492983196e-21, "months_coef": 0.01277566290403364, "months_p": 0.1504674171145871, "R2": 0.636155966724689, "adj_R2": 0.6032454511520478}, {"step": "H6 Big-hit spillover", "low_coef": -1.065114718918496, "low_effect_%": -65.53116897711575, "low_p": 3.207731436319072e-12, "months_coef": 0.01436728456377416, "months_p": 0.102882464083935, "R2": 0.6467089149543481, "adj_R2": 0.6128072451772402}], "effects": [{"term": "C(category)[T.Culture]", "coef": 0.5208857343988993, "hit_change_%": 68.35181394396979, "p": 0.005817976046086213, "label": "Section: Culture"}, {"term": "C(category)[T.Feature]", "coef": 0.4939767083829961, "hit_change_%": 63.88203895723734, "p": 5.505575468994448e-05, "label": "Section: Feature"}, {"term": "C(category)[T.Opinion]", "coef": 0.5030852937536325, "hit_change_%": 65.38159153343916, "p": 0.006953921778099454, "label": "Section: Opinion"}, {"term": "C(category)[T.People]", "coef": 0.4743505811638964, "hit_change_%": 60.69702617896555, "p": 0.03378768424952679, "label": "Section: People"}, {"term": "C(topic_name)[T.Cafeteria & dormitory]", "coef": -0.04834796580250833, "hit_change_%": -4.719781318949112, "p": 0.7371476687476365, "label": "Topic: Cafeteria & dormitory"}, {"term": "C(topic_name)[T.Culture & trends]", "coef": -0.005336404975376935, "hit_change_%": -0.532219166025405, "p": 0.9670976938002954, "label": "Topic: Culture & trends"}, {"term": "C(topic_name)[T.Research & peace]", "coef": -0.30887809660319, "hit_change_%": -26.57297253886522, "p": 0.03810639351958552, "label": "Topic: Research & peace"}, {"term": "C(topic_name)[T.Student elections]", "coef": -0.1249203348431049, "hit_change_%": -11.74327903607267, "p": 0.3129288706202613, "label": "Topic: Student elections"}, {"term": "C(topic_name)[T.Tuition & finance]", "coef": -0.07787070667852558, "hit_change_%": -7.491597400196848, "p": 0.5888621516899192, "label": "Topic: Tuition & finance"}, {"term": "has_thumbnail[T.True]", "coef": 0.1428036268767181, "hit_change_%": 15.35032623852748, "p": 0.1939514728456135, "label": "Own thumbnail"}, {"term": "C(online_print)[T.print]", "coef": -0.1507548628683126, "hit_change_%": -13.99414949050703, "p": 0.1024430512258346, "label": "Print"}, {"term": "C(term)[T.vacation]", "coef": 0.1380648453412996, "hit_change_%": 14.80499935541637, "p": 0.1223433675351448, "label": "Vacation"}, {"term": "low", "coef": -1.065114718918496, "hit_change_%": -65.53116897711575, "p": 3.207731436319072e-12, "label": "Low-view window"}, {"term": "months", "coef": 0.01436728456377416, "hit_change_%": 1.447099005688446, "p": 0.102882464083935, "label": "Months online"}, {"term": "title_len", "coef": 0.001884521725719041, "hit_change_%": 0.1886298552767451, "p": 0.9105348179312043, "label": "Title length (per word)"}, {"term": "words_100", "coef": 0.008067381318383984, "hit_change_%": 0.8100010323574214, "p": 0.6185933958556387, "label": "Body length (per 100 words)"}, {"term": "n_images", "coef": 0.01168250038581603, "hit_change_%": 1.175100731092038, "p": 0.7139383139940543, "label": "Images (per image)"}, {"term": "n_nearby", "coef": 0.003293656653087, "hit_change_%": 0.3299086700094822, "p": 0.5799058556015532, "label": "Articles posted within 14 days"}, {"term": "has_big", "coef": 0.2937037705837078, "hit_change_%": 34.13864866706064, "p": 0.01590752496523441, "label": "High-view article within 14 days"}], "section_low": [{"label": "Culture", "count": 4, "mean": 0.6875}, {"label": "People", "count": 4, "mean": 0.5629370629370629}, {"label": "Feature", "count": 15, "mean": 0.5171212121212121}, {"label": "Campus", "count": 54, "mean": 0.40164249330916}, {"label": "Opinion", "count": 5, "mean": 0.3843939393939394}], "upload": [{"label": "First third", "count": 30, "mean": 0.3814478301362852}, {"label": "Middle third", "count": 33, "mean": 0.5910880745191596}, {"label": "Last third", "count": 34, "mean": 0.6021149516118556}], "upload_test": {"n": 97.0, "spearman_rho": 0.3049637387490191, "spearman_p": 0.002387015753528548, "coef_controlled": 0.2228951937318858, "p_controlled": 0.01851513238440011}, "cv": [{"target": "log_hit", "feature_set": "Base", "model": "Linear regression", "R2": 0.2757175408407139, "R2_sd": 0.1410709451697539, "RMSE": 0.722671067329545, "MAE": 0.5906623876774039}, {"target": "log_hit", "feature_set": "Base", "model": "Random forest", "R2": 0.5593364039851239, "R2_sd": 0.110164099942862, "RMSE": 0.5622976142937047, "MAE": 0.4367705577900461}, {"target": "log_hit", "feature_set": "Base", "model": "Gradient boosting", "R2": 0.5525210353432137, "R2_sd": 0.1093188247566803, "RMSE": 0.5663451187450371, "MAE": 0.4439334628114896}, {"target": "log_hit", "feature_set": "Base + Topic", "model": "Linear regression", "R2": 0.2486157601114698, "R2_sd": 0.1680294372061031, "RMSE": 0.7349890665669718, "MAE": 0.5937588239733803}, {"target": "log_hit", "feature_set": "Base + Topic", "model": "Random forest", "R2": 0.5123017839282886, "R2_sd": 0.1268414634594219, "RMSE": 0.5914229526369271, "MAE": 0.4654886757842571}, {"target": "log_hit", "feature_set": "Base + Topic", "model": "Gradient boosting", "R2": 0.5098892701434543, "R2_sd": 0.1322213053825491, "RMSE": 0.5934597425414101, "MAE": 0.466703627592866}, {"target": "log_hit", "feature_set": "Base + Style", "model": "Linear regression", "R2": 0.2553134568583232, "R2_sd": 0.149964277449867, "RMSE": 0.7330014046925356, "MAE": 0.5899634682098782}, {"target": "log_hit", "feature_set": "Base + Style", "model": "Random forest", "R2": 0.5207260442101687, "R2_sd": 0.1243358472245659, "RMSE": 0.5855056140881895, "MAE": 0.4644825476534999}, {"target": "log_hit", "feature_set": "Base + Style", "model": "Gradient boosting", "R2": 0.5113688559367516, "R2_sd": 0.1247852677114476, "RMSE": 0.5920157839028632, "MAE": 0.4621821820096273}, {"target": "log_hit", "feature_set": "Base + Text", "model": "Linear regression", "R2": 0.2263684892890557, "R2_sd": 0.1750049760956242, "RMSE": 0.7459543318056927, "MAE": 0.598216818840025}, {"target": "log_hit", "feature_set": "Base + Text", "model": "Random forest", "R2": 0.4927008826975692, "R2_sd": 0.1430722249109639, "RMSE": 0.6018258613710923, "MAE": 0.4794894792089023}, {"target": "log_hit", "feature_set": "Base + Text", "model": "Gradient boosting", "R2": 0.4881600176228567, "R2_sd": 0.1353896146771056, "RMSE": 0.6060551988076834, "MAE": 0.4763041896140504}, {"target": "hit_rank", "feature_set": "Base", "model": "Linear regression", "R2": 0.03450618373581424, "R2_sd": 0.1540169439052274, "RMSE": 0.2771324060573264, "MAE": 0.2320221314562483}, {"target": "hit_rank", "feature_set": "Base", "model": "Random forest", "R2": 0.06725106957223492, "R2_sd": 0.1591284171196002, "RMSE": 0.2721369731969476, "MAE": 0.2270755670176746}, {"target": "hit_rank", "feature_set": "Base", "model": "Gradient boosting", "R2": 0.02676653415527963, "R2_sd": 0.205497475592094, "RMSE": 0.2773960224383647, "MAE": 0.2301565840455274}, {"target": "hit_rank", "feature_set": "Base + Topic", "model": "Linear regression", "R2": 0.004698272729724731, "R2_sd": 0.1683609574058339, "RMSE": 0.2814591648529628, "MAE": 0.2333727954480369}, {"target": "hit_rank", "feature_set": "Base + Topic", "model": "Random forest", "R2": 0.02671342512194309, "R2_sd": 0.152714722383026, "RMSE": 0.2783363163535855, "MAE": 0.2350232780352506}, {"target": "hit_rank", "feature_set": "Base + Topic", "model": "Gradient boosting", "R2": 0.002674387861864962, "R2_sd": 0.2112051113291667, "RMSE": 0.2812570721874982, "MAE": 0.2332357503513847}, {"target": "hit_rank", "feature_set": "Base + Style", "model": "Linear regression", "R2": -0.01880102087287364, "R2_sd": 0.1827683869624258, "RMSE": 0.2841598647481511, "MAE": 0.2359157449962855}, {"target": "hit_rank", "feature_set": "Base + Style", "model": "Random forest", "R2": 0.05099994591946437, "R2_sd": 0.1566743864986481, "RMSE": 0.2746008657540979, "MAE": 0.2318399066266424}, {"target": "hit_rank", "feature_set": "Base + Style", "model": "Gradient boosting", "R2": -0.05141799659883535, "R2_sd": 0.220350094511102, "RMSE": 0.288484151252544, "MAE": 0.2396055844674038}, {"target": "hit_rank", "feature_set": "Base + Text", "model": "Linear regression", "R2": -0.04178285663551255, "R2_sd": 0.185541472315723, "RMSE": 0.28760945268262, "MAE": 0.238543104113551}, {"target": "hit_rank", "feature_set": "Base + Text", "model": "Random forest", "R2": 0.03532928746595185, "R2_sd": 0.1307197603994338, "RMSE": 0.277418183051667, "MAE": 0.2364911282657843}, {"target": "hit_rank", "feature_set": "Base + Text", "model": "Gradient boosting", "R2": 0.003880961477379295, "R2_sd": 0.1931023667891974, "RMSE": 0.2810840596722395, "MAE": 0.2361410330678718}], "evidence": [{"insight": "I1 Timing", "stage": "Stage 2", "measure": "Views per extra month online (%)", "value": 7.111735965577903, "p": 7.595067902403869e-17}, {"insight": "I1 Timing", "stage": "Stage 4", "measure": "days_since permutation importance", "value": 1.010104221048789, "p": null}, {"insight": "I1 Timing", "stage": "Stage 4", "measure": "Article-info permutation importance (sum)", "value": 0.07258730085276537, "p": null}, {"insight": "I1 Timing", "stage": "Stage 5", "measure": "Low-window effect, no controls (%)", "value": -73.44810104053677, "p": 4.668351650164666e-39}, {"insight": "I1 Timing", "stage": "Stage 5", "measure": "Low-window effect, all controls (%)", "value": -65.53116897711575, "p": 3.207731436319072e-12}, {"insight": "I1 Timing", "stage": "Stage 5", "measure": "Views per extra month, low window controlled (%)", "value": 0.4478103715707782, "p": 0.5678774719095002}, {"insight": "I2 Section", "stage": "Stage 2", "measure": "Culture vs Campus (%)", "value": 153.2158880032345, "p": 3.251299458940025e-06}, {"insight": "I2 Section", "stage": "Stage 2", "measure": "Feature vs Campus (%)", "value": 72.7145226450619, "p": 7.073467260824531e-05}, {"insight": "I2 Section", "stage": "Stage 4", "measure": "category_Feature permutation importance (rank 2)", "value": 0.05681852321038962, "p": null}, {"insight": "I2 Section", "stage": "Stage 5", "measure": "Culture vs Campus (%)", "value": 68.35181394396979, "p": 0.005817976046086213}, {"insight": "I2 Section", "stage": "Stage 5", "measure": "Feature vs Campus (%)", "value": 63.88203895723734, "p": 5.505575468994448e-05}, {"insight": "I2 Section", "stage": "Stage 5", "measure": "Opinion vs Campus (%)", "value": 65.38159153343916, "p": 0.006953921778099454}, {"insight": "I2 Section", "stage": "Stage 5", "measure": "People vs Campus (%)", "value": 60.69702617896555, "p": 0.03378768424952679}, {"insight": "I3 Big hits", "stage": "Stage 5", "measure": "Big hit within ±14 days (%)", "value": 34.13864866706064, "p": 0.01590752496523441}, {"insight": "I3 Big hits", "stage": "Stage 5", "measure": "Big hits (5,000+ views), all months", "value": 20.0, "p": null}, {"insight": "I3 Big hits", "stage": "Stage 5", "measure": "Big hits in low windows", "value": 0.0, "p": null}, {"insight": "I3 Big hits", "stage": "Raw data", "measure": "Share of big hits in Culture or Feature (%)", "value": 85.0, "p": null}, {"insight": "I3 Big hits", "stage": "Stage 1", "measure": "Culture articles removed as outliers (%)", "value": 40.0, "p": null}, {"insight": "I4 Topic", "stage": "Stage 3", "measure": "Mean hit_rank, Culture & trends", "value": 0.6189731245203363, "p": null}, {"insight": "I4 Topic", "stage": "Stage 3", "measure": "Mean hit_rank, Student elections", "value": 0.4104385152571195, "p": null}, {"insight": "I4 Topic", "stage": "Stage 4", "measure": "Best model R² (Random forest, Base)", "value": 0.5593364039851239, "p": null}, {"insight": "I4 Topic", "stage": "Stage 4", "measure": "R² change when topics added (Random forest)", "value": -0.04703462005683523, "p": null}, {"insight": "I4 Topic", "stage": "Stage 5", "measure": "Research & peace vs Academic programs (%)", "value": -26.57297253886522, "p": 0.03810639351958552}, {"insight": "I5 Format", "stage": "Stage 2", "measure": "Per 100 words (%)", "value": 0.330669282116447, "p": 0.8743080247846478}, {"insight": "I5 Format", "stage": "Stage 2", "measure": "Per image (%)", "value": 3.877075615706183, "p": 0.3387216062200142}, {"insight": "I5 Format", "stage": "Stage 2", "measure": "Thumbnail (%)", "value": 20.16234129782408, "p": 0.1645823997093408}, {"insight": "I5 Format", "stage": "Stage 2", "measure": "Print vs online (%)", "value": -7.600716059710466, "p": 0.4419229937600812}, {"insight": "I5 Format", "stage": "Stage 3", "measure": "Flesch Reading Ease vs hit_rank (Spearman rho)", "value": 0.03485128378945581, "p": 0.6088118477248798}, {"insight": "I5 Format", "stage": "Stage 4", "measure": "R² change when style added (Random forest)", "value": -0.03861035977495519, "p": null}, {"insight": "I5 Format", "stage": "Stage 2", "measure": "Per title word (%)", "value": -4.876246374603388, "p": 0.01159782647971174}, {"insight": "I5 Format", "stage": "Stage 5", "measure": "Per title word, low window controlled (%)", "value": 0.1886298552767451, "p": 0.9105348179312043}, {"insight": "I6 Upload order", "stage": "Stage 5", "measure": "Mean hit_rank, first third uploaded", "value": 0.3814478301362852, "p": null}, {"insight": "I6 Upload order", "stage": "Stage 5", "measure": "Mean hit_rank, last third uploaded", "value": 0.6021149516118556, "p": null}, {"insight": "I6 Upload order", "stage": "Stage 5", "measure": "Upload order coefficient, section controlled", "value": 0.2228951937318858, "p": 0.01851513238440011}], "recs": [{"priority": "High", "action": "Plan a high-reach story for every issue", "insight": "I2, I3", "how": "Include at least one Culture or Feature trend story in every issue (the 2025-2 print issue had none)", "kpi": "High-view articles per issue; share of Culture and Feature"}, {"priority": "High", "action": "Stagger print uploads", "insight": "I6", "how": "Upload an issue over several days instead of at once; upload the key stories last", "kpi": "hit_rank by upload position"}, {"priority": "High", "action": "Monitor monthly views", "insight": "I1", "how": "Crawl view counts once a month and track the monthly median and the number of high-view articles", "kpi": "Monthly median views"}, {"priority": "Medium", "action": "Link high-view stories to other articles", "insight": "I3", "how": "Add links to related articles at the end of high-view stories and promote them together on social media", "kpi": "Views of articles within two weeks of a high-view story"}, {"priority": "Medium", "action": "Balance popular topics and core coverage", "insight": "I4", "how": "Keep student-life and trend topics in each issue and publish election coverage alongside them", "kpi": "hit_rank by topic"}, {"priority": "Low", "action": "Spend effort on planning rather than format", "insight": "I5", "how": "Use the time spent on adjusting length, images and style for topic planning", "kpi": "—"}, {"priority": "Low", "action": "Investigate the unexplained fall", "insight": "I1", "how": "Check whether low-window articles appear in search results; re-crawl after one to two weeks to measure view growth", "kpi": "Share of articles found by search; views gained per article"}]};
+
+/* ---------------------------------------------------------------- formatting */
+const MINUS = '−';
+const fmtInt = (v) => Math.round(v).toLocaleString('en-US');
+const fmtNum = (v, d = 1) => (Number.isInteger(v) ? v.toLocaleString('en-US')
+  : v.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d })).replace('-', MINUS);
+const fmtDec = (v, d = 2) => v.toFixed(d).replace('-', MINUS);
+const fmtPct = (v, d = 1) => (v > 0 ? '+' : v < 0 ? MINUS : '') + Math.abs(v).toFixed(d) + '%';
+const fmtP = (p) => (p < 0.001 ? '< 0.001' : p.toFixed(3));
+const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+const $ = (id) => document.getElementById(id);
+const setText = (id, s) => { $(id).textContent = s; };
+
+/* ---------------------------------------------------------------- SVG helpers */
+const NS = 'http://www.w3.org/2000/svg';
+function el(tag, attrs, parent) {
+  const e = document.createElementNS(NS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  if (parent) parent.appendChild(e);
+  return e;
+}
+function label(parent, x, y, s, attrs = {}) { const t = el('text', { x, y, ...attrs }, parent); t.textContent = s; return t; }
+const scale = (d0, d1, r0, r1) => (v) => r0 + (v - d0) / (d1 - d0) * (r1 - r0);
+function niceTicks(lo, hi, n = 5) {
+  const raw = (hi - lo) / n, mag = Math.pow(10, Math.floor(Math.log10(raw)));
+  const step = [1, 2, 2.5, 5, 10].map((m) => m * mag).find((s) => s >= raw);
+  const ticks = [];
+  for (let v = Math.ceil(lo / step) * step; v <= hi + 1e-9; v += step) ticks.push(+v.toFixed(10));
+  return ticks;
+}
+/* a bar with 4px rounded corners on the end away from the baseline */
+function barPath(x0, x1, y0, y1, horizontal, r = 4) {
+  if (horizontal) {                      // baseline at x0, data end at x1
+    const w = x1 - x0, h = y1 - y0, rr = Math.min(r, Math.abs(w) / 2, h / 2), s = Math.sign(w) || 1;
+    return `M${x0},${y0} H${x1 - s * rr} Q${x1},${y0} ${x1},${y0 + rr} V${y1 - rr} Q${x1},${y1} ${x1 - s * rr},${y1} H${x0} Z`;
+  }
+  const h = y1 - y0, w = x1 - x0, rr = Math.min(r, Math.abs(h) / 2, w / 2), s = Math.sign(h) || 1;   // baseline at y0, end at y1
+  return `M${x0},${y0} V${y1 - s * rr} Q${x0},${y1} ${x0 + rr},${y1} H${x1 - rr} Q${x1},${y1} ${x1},${y1 - s * rr} V${y0} Z`;
+}
+
+/* ---------------------------------------------------------------- tooltip */
+function makeTip(container) {
+  const tip = document.createElement('div');
+  tip.className = 'tip';
+  container.appendChild(tip);
+  return {
+    show(evt, title, rows) {
+      tip.replaceChildren();
+      const t = document.createElement('div'); t.className = 't'; t.textContent = title; tip.appendChild(t);
+      rows.forEach(([value, name]) => {
+        const r = document.createElement('div'); r.className = 'row';
+        const b = document.createElement('b'); b.textContent = value;
+        const s = document.createElement('span'); s.textContent = name;
+        r.append(s, b); tip.appendChild(r);
+      });
+      tip.style.display = 'block';
+      const box = container.getBoundingClientRect();
+      let x = evt.clientX - box.left + 14, y = evt.clientY - box.top + 14;
+      if (x + tip.offsetWidth > box.width) x = evt.clientX - box.left - tip.offsetWidth - 14;
+      tip.style.left = Math.max(0, x) + 'px'; tip.style.top = y + 'px';
+    },
+    hide() { tip.style.display = 'none'; },
+  };
+}
+
+/* redraw a chart whenever its container changes width */
+function responsive(id, draw) {
+  const box = $(id);
+  let last = 0;
+  const run = () => { const w = box.clientWidth; if (w && w !== last) { last = w; draw(box, w); } };
+  new ResizeObserver(run).observe(box);
+  run();
+  return () => { last = 0; run(); };
+}
+
+/* ---------------------------------------------------------------- horizontal bar chart */
+function hbar(box, width, items, opt) {
+  box.replaceChildren();
+  const tip = makeTip(box);
+  /* labels sit left of the bars; on narrow screens (long labels) they move above the bars */
+  const longest = Math.max(...items.map((d) => d.label.length)) * 6.6 + 12;
+  const stack = longest > width * 0.45;
+  const rowH = (opt.rowH || 26) + (stack ? 16 : 0);
+  const m = { l: stack ? 4 : longest, r: 52, t: 6, b: 26 };
+  const H = m.t + m.b + rowH * items.length;
+  const svg = el('svg', { viewBox: `0 0 ${width} ${H}`, height: H, role: 'img', 'aria-label': opt.aria }, box);
+  const x = scale(opt.min, opt.max, m.l, width - m.r);
+  const nTicks = Math.max(2, Math.min(opt.ticks || 4, Math.floor((width - m.l - m.r) / 60)));
+  niceTicks(opt.min, opt.max, nTicks).forEach((v) => {
+    el('line', { x1: x(v), x2: x(v), y1: m.t, y2: H - m.b, stroke: css('--grid') }, svg);
+    label(svg, x(v), H - m.b + 16, opt.tick(v), { 'text-anchor': 'middle', class: 'muted' });
+  });
+  if (opt.ref != null) el('line', { x1: x(opt.ref), x2: x(opt.ref), y1: m.t, y2: H - m.b, stroke: css('--muted'), 'stroke-dasharray': '4 3' }, svg);
+  const base = opt.base != null ? opt.base : 0;
+  items.forEach((d, i) => {
+    const top = m.t + i * rowH, y0 = top + (stack ? 19 : 5), y1 = top + rowH - 5, g = el('g', {}, svg);
+    if (stack) label(g, m.l, top + 13, d.label, { class: 'strong' });
+    else label(g, m.l - 8, (y0 + y1) / 2 + 4, d.label, { 'text-anchor': 'end', class: 'strong' });
+    el('path', { d: barPath(x(base), x(d.value), y0, y1, true), fill: d.color || css('--s1') }, g);
+    if (d.text) {
+      const right = d.value >= base, room = right ? width - x(d.value) : x(d.value) - m.l, need = d.text.length * 7 + 8;
+      if (room >= need) label(g, x(d.value) + (right ? 6 : -6), (y0 + y1) / 2 + 4, d.text, { 'text-anchor': right ? 'start' : 'end' });
+      else label(g, x(d.value) + (right ? -6 : 6), (y0 + y1) / 2 + 4, d.text,          // no room outside: put it inside the bar
+                 { 'text-anchor': right ? 'end' : 'start', style: 'fill:#fff' });
+    }
+    const hit = el('rect', { x: 0, y: top, width, height: rowH, fill: 'transparent' }, g);
+    hit.addEventListener('pointermove', (e) => tip.show(e, d.label, d.tip));
+    hit.addEventListener('pointerleave', () => tip.hide());
+  });
+  el('line', { x1: x(base), x2: x(base), y1: m.t, y2: H - m.b, stroke: css('--axis') }, svg);
+}
+
+/* ---------------------------------------------------------------- page */
+const D = DATA, M = D.meta;
+const dec = Object.fromEntries(D.decomp.map((r) => [r.step, r]));
+const eff = Object.fromEntries(D.effects.map((r) => [r.term, r]));
+const lowAll = dec['H6 Big-hit spillover']['low_effect_%'];
+const lowNone = dec['Low window only']['low_effect_%'];
+const bigs = D.monthly.reduce((s, r) => s + r.n_big, 0);
+const bigsLow = D.monthly.filter((r) => r.window !== 'Normal').reduce((s, r) => s + r.n_big, 0);
+
+setText('meta-line', `${M.n_raw} articles (${M.n_clean} after outlier screening) from the English section of the Kyung Hee University media portal, ` +
+  `published ${M.first} to ${M.last}. View counts were collected on ${M.crawled}. Every number comes from the project's analysis notebooks (Stages 1–6).`);
+setText('takeaway', `Articles published in the two low-view windows collected ${Math.abs(lowAll).toFixed(1)}% fewer views than comparable articles ` +
+  `in other months, even with time online, section, topic, format and posting controlled. None of the ${bigs} high-view articles (5,000+ views) ` +
+  `appeared in these windows, and Culture and Feature stories drew the most readers.`);
+
+setText('k-low', fmtPct(lowAll));
+setText('k-low-n', `All measured factors controlled. Without controls: ${fmtPct(lowNone)}.`);
+setText('k-big', fmtPct(eff.has_big['hit_change_%']));
+setText('k-big-n', `p = ${fmtP(eff.has_big.p)}. High-view articles in the low windows: ${bigsLow} of ${bigs}.`);
+const sec = (s) => eff[`C(category)[T.${s}]`]['hit_change_%'];
+setText('k-sec', fmtPct(sec('Culture')));
+setText('k-sec-n', `Opinion ${fmtPct(sec('Opinion'))}, Feature ${fmtPct(sec('Feature'))}, People ${fmtPct(sec('People'))}. All p < 0.05.`);
+const up = Object.fromEntries(D.upload.map((r) => [r.label, r]));
+setText('k-up', `${fmtDec(up['Last third'].mean)} vs ${fmtDec(up['First third'].mean)}`);
+
+/* monthly chart */
+let metric = 'hit_median';
+const redrawMonthly = responsive('c-monthly', (box, width) => {
+  box.replaceChildren();
+  const tip = makeTip(box);
+  const rows = D.monthly, H = 300, m = { l: 52, r: 14, t: 22, b: 34 };
+  const svg = el('svg', { viewBox: `0 0 ${width} ${H}`, height: H, role: 'img', 'aria-label': 'Monthly median views with the low-view windows shaded' }, box);
+  const step = (width - m.l - m.r) / (rows.length - 1);
+  const x = (i) => m.l + i * step;
+  const hi = Math.max(...rows.map((r) => r[metric])) * 1.12;
+  const y = scale(0, hi, H - m.b, m.t);
+  const ticks = niceTicks(0, hi, 4);
+  /* shaded windows: one band per run of consecutive low-window months */
+  for (let i = 0; i < rows.length; i++) {
+    if (rows[i].window === 'Normal') continue;
+    let j = i;
+    while (j + 1 < rows.length && rows[j + 1].window === rows[i].window) j++;
+    const bx0 = Math.max(m.l, x(i) - step / 2), bx1 = Math.min(width - m.r, x(j) + step / 2);
+    el('rect', { x: bx0, y: m.t - 14, width: bx1 - bx0, height: H - m.b - m.t + 14, fill: css('--band') }, svg);
+    label(svg, (x(i) + x(j)) / 2, m.t - 4, rows[i].window, { 'text-anchor': 'middle', class: 'muted' });
+    i = j;
+  }
+  ticks.forEach((v) => {
+    el('line', { x1: m.l, x2: width - m.r, y1: y(v), y2: y(v), stroke: css('--grid') }, svg);
+    label(svg, m.l - 8, y(v) + 4, metric === 'hit_median' ? fmtInt(v) : fmtNum(v, 1), { 'text-anchor': 'end', class: 'muted' });
+  });
+  el('line', { x1: m.l, x2: width - m.r, y1: y(0), y2: y(0), stroke: css('--axis') }, svg);
+  const every = width < 520 ? 6 : 3;
+  rows.forEach((r, i) => { if (i % every === 0) label(svg, x(i), H - m.b + 18, r.month, { 'text-anchor': 'middle', class: 'muted' }); });
+  el('path', { d: rows.map((r, i) => `${i ? 'L' : 'M'}${x(i)},${y(r[metric])}`).join(''), fill: 'none', stroke: css('--s1'), 'stroke-width': 2, 'stroke-linejoin': 'round' }, svg);
+  rows.forEach((r, i) => {
+    el('circle', { cx: x(i), cy: y(r[metric]), r: 4, fill: css('--s1'), stroke: css('--surface'), 'stroke-width': 2 }, svg);
+    if (r.n_big > 0) label(svg, x(i), y(r[metric]) - 10, String(r.n_big), { 'text-anchor': 'middle', class: 'strong' });
+  });
+  const cross = el('line', { y1: m.t - 14, y2: H - m.b, stroke: css('--muted'), visibility: 'hidden' }, svg);
+  const dot = el('circle', { r: 6, fill: css('--s1'), stroke: css('--surface'), 'stroke-width': 2, visibility: 'hidden' }, svg);
+  const hit = el('rect', { x: m.l - step / 2, y: 0, width: width - m.l - m.r + step, height: H, fill: 'transparent' }, svg);
+  hit.addEventListener('pointermove', (e) => {
+    const pt = e.clientX - svg.getBoundingClientRect().left;
+    const i = Math.max(0, Math.min(rows.length - 1, Math.round((pt - m.l) / step)));
+    const r = rows[i];
+    cross.setAttribute('x1', x(i)); cross.setAttribute('x2', x(i)); cross.setAttribute('visibility', 'visible');
+    dot.setAttribute('cx', x(i)); dot.setAttribute('cy', y(r[metric])); dot.setAttribute('visibility', 'visible');
+    tip.show(e, `${r.month}${r.window !== 'Normal' ? ' · ' + r.window : ''}`, [
+      [fmtNum(r.hit_median), 'Median views'], [fmtDec(r.hit_per_day_median), 'Median views per day'],
+      [fmtInt(r.hit_max), 'Most-viewed article'], [String(r.n_big), 'Articles with 5,000+ views'], [String(r.n), 'Articles']]);
+  });
+  hit.addEventListener('pointerleave', () => { tip.hide(); cross.setAttribute('visibility', 'hidden'); dot.setAttribute('visibility', 'hidden'); });
+});
+document.querySelectorAll('[data-m]').forEach((b) => b.addEventListener('click', () => {
+  metric = b.dataset.m;
+  document.querySelectorAll('[data-m]').forEach((o) => o.setAttribute('aria-pressed', String(o === b)));
+  redrawMonthly();
+}));
+
+/* window table */
+(function () {
+  const t = $('t-windows');
+  t.innerHTML = '<thead><tr><th>Window</th><th>Channel</th><th class="num">Articles</th><th class="num">Median views</th>' +
+    '<th class="num">Median views per day</th><th class="num">Median days online</th></tr></thead>';
+  const tb = t.createTBody();
+  ['Normal', 'Low 1', 'Low 2'].forEach((w) => D.windows.filter((r) => r.window === w).forEach((r, i) => {
+    const tr = tb.insertRow();
+    [[i ? '' : w, ''], [r.channel, ''], [fmtInt(r.n), 'num'], [fmtNum(r.hit_median), 'num'],
+     [fmtDec(r.hit_per_day_median), 'num'], [fmtNum(r.days_since_median), 'num']]
+      .forEach(([s, c]) => { const td = tr.insertCell(); td.textContent = s; if (c) td.className = c; });
+  }));
+})();
+
+/* decomposition */
+const STEP_NAME = { 'Low window only': 'Low window only', 'H6 Big-hit spillover': 'H6 Spillover' };
+responsive('c-decomp', (box, w) => hbar(box, w, D.decomp.map((r) => ({
+  label: STEP_NAME[r.step] || r.step, value: r['low_effect_%'], text: fmtPct(r['low_effect_%']),
+  tip: [[fmtPct(r['low_effect_%']), 'Low-window effect'], [fmtDec(r.R2, 3), 'R²'],
+        [Number.isFinite(r.months_coef) ? fmtDec(r.months_coef, 3) : '—', 'Coefficient of months']],
+})), { min: -100, max: 0, tick: (v) => fmtPct(v, 0), aria: 'Low-window effect by step' }));
+setText('decomp-note', `Once the windows are in the model, time online hardly matters: b = ${fmtDec(M.h1_month_b, 3)} per month ` +
+  `(p = ${fmtP(M.h1_month_p)}), against ${fmtPct(M.s2_month_pct)} per month in the Stage 2 regression. Visitor and referral data ` +
+  `were not available, so the rest of the fall could not be explained.`);
+
+/* final-model effects */
+responsive('c-effects', (box, w) => {
+  const rows = [...D.effects].sort((a, b) => b['hit_change_%'] - a['hit_change_%']);
+  const lo = Math.min(...rows.map((r) => r['hit_change_%'])), hi = Math.max(...rows.map((r) => r['hit_change_%']));
+  hbar(box, w, rows.map((r) => ({
+    label: r.label, value: r['hit_change_%'], color: r.p < 0.05 ? css('--s1') : css('--weak'),
+    text: r.p < 0.05 ? fmtPct(r['hit_change_%']) : '',
+    tip: [[fmtPct(r['hit_change_%']), 'Change in views'], [fmtDec(r.coef, 3), 'b'], [fmtP(r.p), 'p']],
+  })), { min: Math.floor(lo / 25) * 25, max: Math.ceil(hi / 25) * 25, tick: (v) => fmtPct(v, 0), rowH: 22, aria: 'Change in views by factor' });
+});
+
+/* controllable factors */
+const rankTick = (v) => v.toFixed(1);
+responsive('c-section', (box, w) => hbar(box, w, D.section_low.map((r) => ({
+  label: r.label, value: r.mean, text: fmtDec(r.mean),
+  tip: [[fmtDec(r.mean), 'Mean rank'], [String(r.count), 'Articles']],
+})), { min: 0, max: 1, ref: 0.5, tick: rankTick, aria: 'Mean rank by section in the low-view windows' }));
+responsive('c-upload', (box, w) => hbar(box, w, D.upload.map((r) => ({
+  label: r.label, value: r.mean, text: fmtDec(r.mean),
+  tip: [[fmtDec(r.mean), 'Mean rank'], [String(r.count), 'Articles']],
+})), { min: 0, max: 1, ref: 0.5, tick: rankTick, aria: 'Mean rank by upload position' }));
+const ut = D.upload_test;
+setText('upload-cap', `Mean rank within the period, all ${fmtInt(ut.n)} print articles. Spearman ρ = ${fmtDec(ut.spearman_rho)} ` +
+  `(p = ${fmtP(ut.spearman_p)}); with section controlled, the upload-order coefficient is ${fmtDec(ut.coef_controlled)} (p = ${fmtP(ut.p_controlled)}).`);
+
+/* prediction */
+const MODELS = ['Linear regression', 'Random forest', 'Gradient boosting'];
+const SETS = ['Base', 'Base + Topic', 'Base + Style', 'Base + Text'];
+const SERIES = ['--s1', '--s2', '--s3'];
+$('cv-legend').replaceChildren(...MODELS.map((m, i) => {
+  const s = document.createElement('span'); const sw = document.createElement('span');
+  sw.className = 'sw'; sw.style.background = `var(${SERIES[i]})`; s.append(sw, m); return s;
+}));
+let target = 'log_hit';
+const redrawCV = responsive('c-cv', (box, width) => {
+  box.replaceChildren();
+  const tip = makeTip(box);
+  const rows = D.cv.filter((r) => r.target === target), H = 280, m = { l: 48, r: 10, t: 12, b: 30 };
+  const svg = el('svg', { viewBox: `0 0 ${width} ${H}`, height: H, role: 'img', 'aria-label': 'Cross-validated R² by feature set and model' }, box);
+  const lo = Math.min(0, ...rows.map((r) => r.R2)), hi = Math.max(...rows.map((r) => r.R2));
+  const lo2 = Math.floor(lo * 20) / 20, hi2 = Math.max(0.1, Math.ceil(hi * 10) / 10);
+  const y = scale(lo2, hi2, H - m.b, m.t);
+  niceTicks(lo2, hi2, 5).forEach((v) => {
+    el('line', { x1: m.l, x2: width - m.r, y1: y(v), y2: y(v), stroke: css('--grid') }, svg);
+    label(svg, m.l - 8, y(v) + 4, fmtDec(v, Math.abs(hi2 - lo2) < 0.3 ? 2 : 1), { 'text-anchor': 'end', class: 'muted' });
+  });
+  const groupW = (width - m.l - m.r) / SETS.length, barW = Math.min(44, (groupW - 24) / 3);
+  SETS.forEach((fs, gi) => {
+    const gx = m.l + gi * groupW + (groupW - 3 * barW) / 2;
+    const name = groupW < 110 ? fs.replace('Base + ', '+ ') : fs;          // short names on narrow screens
+    label(svg, m.l + gi * groupW + groupW / 2, H - m.b + 18, name, { 'text-anchor': 'middle', class: 'strong' });
+    MODELS.forEach((mo, mi) => {
+      const r = rows.find((d) => d.feature_set === fs && d.model === mo);
+      const x0 = gx + mi * barW + 1, x1 = x0 + barW - 2;          // 2px surface gap between adjacent bars
+      const p = el('path', { d: barPath(x0, x1, y(0), y(r.R2), false), fill: css(SERIES[mi]) }, svg);
+      const hit = el('rect', { x: x0 - 1, y: m.t, width: barW, height: H - m.t - m.b, fill: 'transparent' }, svg);
+      hit.addEventListener('pointermove', (e) => tip.show(e, `${fs} · ${mo}`, [[fmtDec(r.R2, 3), 'R²'], [fmtDec(r.R2_sd, 3), 'SD over 25 splits'],
+        [fmtDec(r.RMSE, 3), 'RMSE'], [fmtDec(r.MAE, 3), 'MAE']]));
+      hit.addEventListener('pointerleave', () => tip.hide());
+    });
+  });
+  el('line', { x1: m.l, x2: width - m.r, y1: y(0), y2: y(0), stroke: css('--axis') }, svg);
+  /* table view */
+  const t = $('t-cv');
+  t.innerHTML = '<thead><tr><th>Feature set</th><th>Model</th><th class="num">R²</th><th class="num">SD</th><th class="num">RMSE</th><th class="num">MAE</th></tr></thead>';
+  const tb = t.createTBody();
+  rows.forEach((r) => {
+    const tr = tb.insertRow();
+    [[r.feature_set, ''], [r.model, ''], [fmtDec(r.R2, 3), 'num'], [fmtDec(r.R2_sd, 3), 'num'], [fmtDec(r.RMSE, 3), 'num'], [fmtDec(r.MAE, 3), 'num']]
+      .forEach(([s, c]) => { const td = tr.insertCell(); td.textContent = s; if (c) td.className = c; });
+  });
+  const best = rows.reduce((a, b) => (b.R2 > a.R2 ? b : a));
+  setText('cv-note', target === 'log_hit'
+    ? `Best: ${best.model} with ${best.feature_set} features (R² = ${fmtDec(best.R2, 3)}). Adding topic or style variables lowered R² in every model.`
+    : `The rank of an article within its period was almost unpredictable: the best R² was ${fmtDec(best.R2, 3)}.`);
+});
+document.querySelectorAll('[data-t]').forEach((b) => b.addEventListener('click', () => {
+  target = b.dataset.t;
+  document.querySelectorAll('[data-t]').forEach((o) => o.setAttribute('aria-pressed', String(o === b)));
+  redrawCV();
+}));
+
+/* recommendations */
+(function () {
+  const t = $('t-recs');
+  t.innerHTML = '<thead><tr><th>Priority</th><th>Action</th><th>Basis</th><th>How</th><th>Indicator</th></tr></thead>';
+  const tb = t.createTBody();
+  D.recs.forEach((r) => {
+    const tr = tb.insertRow();
+    const pill = document.createElement('span'); pill.className = 'pill ' + r.priority; pill.textContent = r.priority;
+    tr.insertCell().appendChild(pill);
+    [r.action, r.insight, r.how, r.kpi].forEach((s) => { tr.insertCell().textContent = s; });
+  });
+})();
+
+/* evidence table: filter + sort */
+(function () {
+  const t = $('t-ev'), sel = $('ev-filter');
+  [...new Set(D.evidence.map((r) => r.insight))].forEach((v) => { const o = document.createElement('option'); o.value = v; o.textContent = v; sel.appendChild(o); });
+  const fmtValue = (r) => (/\(%\)/.test(r.measure) ? fmtPct(r.value) : /^Big hits/.test(r.measure) ? fmtInt(r.value)
+    : /hit_rank|rho/.test(r.measure) ? fmtDec(r.value) : fmtDec(r.value, 3));
+  const cols = [['insight', 'Insight', ''], ['stage', 'Stage', ''], ['measure', 'Measure', ''], ['value', 'Value', 'num'], ['p', 'p', 'num']];
+  let key = null, dir = 1;
+  function render() {
+    t.replaceChildren();
+    const head = t.createTHead().insertRow();
+    cols.forEach(([k, name, c]) => {
+      const th = document.createElement('th'); th.className = 'sort ' + c;
+      th.textContent = name + (key === k ? (dir > 0 ? ' ▲' : ' ▼') : '');
+      th.addEventListener('click', () => { dir = key === k ? -dir : 1; key = k; render(); });
+      head.appendChild(th);
+    });
+    let rows = D.evidence.filter((r) => !sel.value || r.insight === sel.value);
+    if (key) rows = [...rows].sort((a, b) => {
+      const va = a[key], vb = b[key];
+      if (va == null) return 1; if (vb == null) return -1;
+      return (typeof va === 'number' ? va - vb : String(va).localeCompare(String(vb))) * dir;
+    });
+    const tb = t.createTBody();
+    rows.forEach((r) => {
+      const tr = tb.insertRow();
+      [[r.insight, ''], [r.stage, ''], [r.measure, ''], [fmtValue(r), 'num'], [r.p == null ? '—' : fmtP(r.p), 'num']]
+        .forEach(([s, c]) => { const td = tr.insertCell(); td.textContent = s; if (c) td.className = c; });
+    });
+  }
+  sel.addEventListener('change', render);
+  render();
+})();
+
+setText('footer', `Built ${M.built} from data/news_*.xlsx by src/build_dashboard.py. Charts drawn without external libraries; the file works offline.`);
+
+/* redraw colours when the system theme changes */
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => location.reload());
+</script>
+</body>
+</html>
